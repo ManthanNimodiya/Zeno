@@ -72,7 +72,9 @@ Empty lines and lines starting with # are ignored.`,
 			}
 		}
 
-		controler.Start()
+		if err := controler.Start(); err != nil {
+			return fmt.Errorf("error starting pipeline: %w", err)
+		}
 		if config.Get().TUI {
 			tui := ui.New()
 			err := tui.Start()

@@ -48,7 +48,9 @@ var getURLCmd = &cobra.Command{
 			}
 		}
 
-		controler.Start()
+		if err := controler.Start(); err != nil {
+			return fmt.Errorf("error starting pipeline: %w", err)
+		}
 		if config.Get().TUI {
 			tui := ui.New()
 			err := tui.Start()
