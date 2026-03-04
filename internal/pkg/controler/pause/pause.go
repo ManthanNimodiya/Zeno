@@ -21,12 +21,24 @@ type pauseManager struct {
 var manager = &pauseManager{}
 
 // Subscribe returns a ControlChans struct for the subscriber to use.
+// If the system is already paused when Subscribe is called, the returned
+// ControlChans will have an immediate pause signal queued so the subscriber
+// does not miss the paused state.
 func Subscribe() *ControlChans {
 	chans := &ControlChans{
 		PauseCh:  make(chan struct{}, 1), // Buffered to ensure non-blocking sends
 		ResumeCh: make(chan struct{}),    // Unbuffered, will block on send
 	}
 	manager.subscribers.Store(chans, struct{}{})
+
+	// If the system is already paused, immediately notify this late subscriber
+	// so it inherits the current paused state.
+	if manager.isPaused.Load() {
+		select {
+		case chans.PauseCh <- struct{}{}:
+		default:
+		}
+	}
 	return chans
 }
 

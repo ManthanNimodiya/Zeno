@@ -355,6 +355,60 @@ func TestPauseResumeWithUnsubscribe(t *testing.T) {
 	wg.Wait()
 }
 
+// TestLateSubscriberReceivesPauseSignal verifies that a subscriber joining
+// after Pause() has already been called immediately receives the pause signal,
+// rather than running uninhibited until the next explicit Pause() call.
+func TestLateSubscriberReceivesPauseSignal(t *testing.T) {
+	stats.Init()
+	manager = &pauseManager{}
+
+	// Pause with no subscribers yet.
+	Pause()
+	if !IsPaused() {
+		t.Fatal("expected system to be paused")
+	}
+
+	// Subscribe after the pause has already been issued.
+	controlChans := Subscribe()
+	defer Unsubscribe(controlChans)
+
+	select {
+	case <-controlChans.PauseCh:
+		// Correct — late subscriber inherited the paused state.
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("late subscriber did not receive pause signal — race condition present")
+	}
+
+	// Unblock Resume() by sending on ResumeCh, then clean up.
+	go func() { controlChans.ResumeCh <- struct{}{} }()
+	Resume()
+}
+
+// TestLateSubscriberMessagePreserved verifies the pause message is accessible
+// to a subscriber that joins after the pause.
+func TestLateSubscriberMessagePreserved(t *testing.T) {
+	stats.Init()
+	manager = &pauseManager{}
+
+	Pause("archiving paused: disk full")
+
+	controlChans := Subscribe()
+	defer Unsubscribe(controlChans)
+
+	select {
+	case <-controlChans.PauseCh:
+		msg := GetMessage()
+		if msg != "archiving paused: disk full" {
+			t.Fatalf("expected pause message %q, got %q", "archiving paused: disk full", msg)
+		}
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("late subscriber did not receive pause signal")
+	}
+
+	go func() { controlChans.ResumeCh <- struct{}{} }()
+	Resume()
+}
+
 func TestNoSubscribers(t *testing.T) {
 	stats.Init()
 	manager = &pauseManager{}
