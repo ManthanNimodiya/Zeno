@@ -3,6 +3,7 @@ package controler
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/internetarchive/Zeno/internal/pkg/api"
@@ -148,9 +149,15 @@ func startPipeline() error {
 	// Pipe in the reactor the input seeds if any
 	if len(config.Get().InputSeeds) > 0 {
 		for _, seed := range config.Get().InputSeeds {
+			seed = strings.TrimSpace(seed)
+			if seed == "" {
+				continue
+			}
+
 			parsedURL, err := models.NewURL(seed)
 			if err != nil {
-				return err
+				logger.Warn("skipping invalid seed URL", "seed", seed, "err", err.Error())
+				continue
 			}
 
 			item := models.NewItem(&parsedURL, "")
